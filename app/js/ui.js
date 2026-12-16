@@ -135,8 +135,13 @@ const Nav = {
     const ir = item.getBoundingClientRect();
     const pad = 20;
     if (onlyIfNeeded && !pending && ir.left >= sr.left + pad && ir.right <= sr.right - pad) return;
-    const viewport = scroll.offsetWidth;
-    const scrollMax = Math.max(0, (scroll.scrollWidth || 0) - viewport + CARD_GAP);
+    // A transformed rail track can report a shrinking scrollWidth in
+    // Chromium, so derive the content edge from the last card instead.
+    const allCards = this.cardsOf(rail);
+    const lastCard = allCards.length ? allCards[allCards.length - 1] : null;
+    const contentRight = lastCard ? (lastCard.offsetLeft + lastCard.offsetWidth) : 0;
+    const viewport = Math.max(1, scroll.clientWidth - 40);
+    const scrollMax = Math.max(0, contentRight - viewport);
     const baseLeft = sr.left + 20 + item.offsetLeft;
     const minVisibleX = Math.max(0, baseLeft + item.offsetWidth - (sr.right - 20));
     const maxVisibleX = Math.min(scrollMax, baseLeft - (sr.left + 20));
@@ -224,6 +229,34 @@ const Nav = {
     if (!this.current || list.indexOf(this.current) < 0) this.first();
   },
 
+  nearestVisibleCard: function(rail, prevCard){
+    const cards = this.cardsOf(rail);
+    if (!cards.length) return -1;
+    const scroll = rail.querySelector('.rail-scroll');
+    const sr = scroll ? scroll.getBoundingClientRect() : null;
+    const pr = prevCard.getBoundingClientRect();
+    const cx = pr.left + pr.width / 2;
+    let full = -1, fullDist = Infinity;
+    let centered = -1, centeredDist = Infinity;
+    let any = -1, anyDist = Infinity;
+    for (let i = 0; i < cards.length; i++) {
+      const r = cards[i].getBoundingClientRect();
+      const center = r.left + r.width / 2;
+      const dist = Math.abs(center - cx);
+      if (dist < anyDist) { anyDist = dist; any = i; }
+      if (sr) {
+        const fully = r.left >= sr.left - 1 && r.right <= sr.right + 1;
+        const centerVisible = center >= sr.left && center <= sr.right;
+        if (fully && dist < fullDist) { fullDist = dist; full = i; }
+        if (centerVisible && dist < centeredDist) { centeredDist = dist; centered = i; }
+      }
+    }
+    if (!sr) return any;
+    if (full >= 0) return full;
+    if (centered >= 0) return centered;
+    return any;
+  },
+
   geometryMove: function(dir, list){
     const cur = this.current;
     if (!cur) return;
@@ -268,7 +301,8 @@ const Nav = {
       const target = dir === 'down' ? rails[idx+1] : rails[idx-1];
       if (!target) { this.geometryMove(dir, this.items()); return; }
       if (target) {
-        this.selectCard(target, i);
+        const best = this.nearestVisibleCard(target, cur);
+        this.selectCard(target, best >= 0 ? best : i, true);
         return;
       }
       return;
