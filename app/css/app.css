@@ -70,10 +70,9 @@ body.proxy-off #proxyStatus{display:inline-block;color:#ffd7de;font-size:18px;fo
 
 #focusRing{position:absolute;z-index:80;pointer-events:none;border:3px solid #fff;border-radius:var(--r-md);
   box-shadow:0 0 0 10px rgba(255,59,92,.45),0 18px 40px rgba(0,0,0,.6);
-  transition:transform var(--dur) var(--ease),width var(--dur) var(--ease),height var(--dur) var(--ease),opacity var(--dur) var(--ease);
-  opacity:0;transform:translate3d(0,0,0)}
+  transition:opacity var(--dur) var(--ease),box-shadow var(--dur) var(--ease);
+  opacity:0;transform:translate3d(0,0,0);will-change:transform,width,height,opacity}
 #focusRing.show{opacity:1}
-#focusRing.tracking{transition:none}
 #focusRing.compact{border-radius:var(--r-md);box-shadow:0 0 0 6px rgba(255,59,92,.35),0 12px 28px rgba(0,0,0,.45)}
 body.avplay #focusRing{display:none}
 

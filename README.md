@@ -20,7 +20,7 @@ relay.
 ## Features
 
 - 10-foot hero with rotating featured titles and a sharp poster
-- 270×405 catalogue rails, focus ring, rail-title readout, column-preserving navigation
+- 270×405 catalogue rails, spring-animated focus ring, rail-title readout, column-preserving navigation
 - Home, Browse, My List, Search, Title detail, Settings
 - Provider switcher: Netflix (`nf`), Prime Video (`pv`), Hotstar (`hs`)
 - Series seasons and episodes, in-player season drawer, more-like-this rail

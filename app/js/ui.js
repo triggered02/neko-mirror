@@ -23,7 +23,7 @@ const Nav = {
   lastIndex: {},
   railMeta: {},
 
-  invalidate: function(){ this._list = null; this._scope = null; },
+  invalidate: function(){ this._list = null; this._scope = null; if (window.FocusRing) FocusRing.cancel(); },
 
   scope: function(){
     if (!$('#modal').classList.contains('hidden')) return $('#modal');
@@ -62,7 +62,6 @@ const Nav = {
     if (!noScroll) this.scrollRailTo(rail, i);
     this.focus(card, true);
     this.ensureVisible(card);
-    if (!noScroll) this.trackFocusRing(230);
     return card;
   },
 
@@ -90,9 +89,8 @@ const Nav = {
       screen.scrollTop = start + delta * e;
       positionFocusRing();
       if (p < 1) self._scrollRaf = requestAnimationFrame(step);
-      else { self._scrollRaf = null; self.trackFocusRing(80); }
+      else { self._scrollRaf = null; }
     }
-    this.trackFocusRing(dur + 40);
     step();
   },
 
@@ -107,20 +105,6 @@ const Nav = {
     rail.dataset.offset = String(x);
     const track = rail.querySelector('.rail-track');
     if (track) track.style.transform = 'translate3d(' + (-x) + 'px,0,0)';
-  },
-
-  trackFocusRing: function(ms){
-    const self = this;
-    const ring = $('#focusRing');
-    if (ring) ring.classList.add('tracking');
-    const end = Date.now() + (ms || 220);
-    if (this._ringRaf) cancelAnimationFrame(this._ringRaf);
-    function step(){
-      positionFocusRing();
-      if (Date.now() < end) self._ringRaf = requestAnimationFrame(step);
-      else { if (ring) ring.classList.remove('tracking'); self._ringRaf = null; }
-    }
-    step();
   },
 
   setRailLabel: function(rail, text){
@@ -148,7 +132,7 @@ const Nav = {
     if (rail) {
       const i = this.indexOfCard(rail, el);
       if (i >= 0) this.lastIndex[this.railId(rail)] = i;
-      if (!noScroll) { this.scrollRailTo(rail, i); this.trackFocusRing(230); }
+      if (!noScroll) this.scrollRailTo(rail, i);
       this.updateRailLabel(rail, el);
     }
 
@@ -182,7 +166,7 @@ const Nav = {
 
   refresh: function(){
     const list = this.items();
-    if (!list.length) { this.current = null; const ring = $('#focusRing'); if (ring) ring.classList.remove('show'); return; }
+    if (!list.length) { this.current = null; const ring = $('#focusRing'); if (ring) ring.classList.remove('show'); if (window.FocusRing) FocusRing.cancel(); return; }
     if (!this.current || list.indexOf(this.current) < 0) this.first();
   },
 
@@ -241,17 +225,110 @@ const Nav = {
   }
 };
 
-function positionFocusRing(){
+const FocusRing = {
+  raf: 0,
+  last: 0,
+  has: false,
+  x: 0, y: 0, w: 0, h: 0,
+  vx: 0, vy: 0, vw: 0, vh: 0,
+  tx: 0, ty: 0, tw: 0, th: 0,
+  stiffness: 800,
+  damping: 56.6,
+
+  cancel: function(){
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.last = 0;
+  },
+
+  apply: function(){
+    const ring = $('#focusRing');
+    if (!ring) return;
+    ring.style.width = this.w.toFixed(2) + 'px';
+    ring.style.height = this.h.toFixed(2) + 'px';
+    ring.style.transform = 'translate3d(' + this.x.toFixed(2) + 'px,' + this.y.toFixed(2) + 'px,0)';
+  },
+
+  snap: function(el){
+    const ring = $('#focusRing');
+    const r = el.getBoundingClientRect();
+    if (!ring || r.width <= 0 || r.height <= 0) return;
+    this.x = this.tx = r.left;
+    this.y = this.ty = r.top;
+    this.w = this.tw = r.width;
+    this.h = this.th = r.height;
+    this.vx = this.vy = this.vw = this.vh = 0;
+    this.has = true;
+    this.apply();
+    this.cancel();
+  },
+
+  to: function(el, immediate){
+    const ring = $('#focusRing');
+    if (!ring || !el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    const wasShown = ring.classList.contains('show');
+    ring.classList.add('show');
+    const compact = !el.classList.contains('card') && !el.classList.contains('server');
+    ring.classList.toggle('compact', compact);
+    if (immediate || !wasShown || !this.has) {
+      this.snap(el);
+      return;
+    }
+    this.tx = r.left; this.ty = r.top; this.tw = r.width; this.th = r.height;
+    if (!this.raf) {
+      this.last = 0;
+      this.raf = requestAnimationFrame(FocusRing.step);
+    }
+  },
+
+  step: function(now){
+    const ring = $('#focusRing');
+    const el = Nav.current;
+    if (!ring || !el) { FocusRing.cancel(); return; }
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) { FocusRing.cancel(); return; }
+    if (!FocusRing.last) FocusRing.last = now;
+    let dt = (now - FocusRing.last) / 1000;
+    FocusRing.last = now;
+    if (!(dt > 0)) dt = 0.016;
+    if (dt > 0.05) dt = 0.05;
+    FocusRing.tx = r.left; FocusRing.ty = r.top;
+    FocusRing.tw = r.width; FocusRing.th = r.height;
+    const k = FocusRing.stiffness, c = FocusRing.damping;
+    FocusRing.vx += (k * (FocusRing.tx - FocusRing.x) - c * FocusRing.vx) * dt;
+    FocusRing.vy += (k * (FocusRing.ty - FocusRing.y) - c * FocusRing.vy) * dt;
+    FocusRing.vw += (k * (FocusRing.tw - FocusRing.w) - c * FocusRing.vw) * dt;
+    FocusRing.vh += (k * (FocusRing.th - FocusRing.h) - c * FocusRing.vh) * dt;
+    FocusRing.x += FocusRing.vx * dt;
+    FocusRing.y += FocusRing.vy * dt;
+    FocusRing.w += FocusRing.vw * dt;
+    FocusRing.h += FocusRing.vh * dt;
+    FocusRing.apply();
+    const settled = Math.abs(FocusRing.tx - FocusRing.x) < 0.2 &&
+      Math.abs(FocusRing.ty - FocusRing.y) < 0.2 &&
+      Math.abs(FocusRing.tw - FocusRing.w) < 0.2 &&
+      Math.abs(FocusRing.th - FocusRing.h) < 0.2 &&
+      Math.abs(FocusRing.vx) < 0.5 && Math.abs(FocusRing.vy) < 0.5 &&
+      Math.abs(FocusRing.vw) < 0.5 && Math.abs(FocusRing.vh) < 0.5;
+    if (settled) {
+      FocusRing.x = FocusRing.tx; FocusRing.y = FocusRing.ty;
+      FocusRing.w = FocusRing.tw; FocusRing.h = FocusRing.th;
+      FocusRing.vx = FocusRing.vy = FocusRing.vw = FocusRing.vh = 0;
+      FocusRing.apply();
+      FocusRing.raf = 0;
+      FocusRing.last = 0;
+      return;
+    }
+    FocusRing.raf = requestAnimationFrame(FocusRing.step);
+  }
+};
+
+function positionFocusRing(immediate){
   const el = Nav.current;
-  const ring = $('#focusRing');
-  if (!el || !ring) return;
-  const r = el.getBoundingClientRect();
-  ring.style.width = r.width + 'px';
-  ring.style.height = r.height + 'px';
-  ring.style.transform = 'translate3d(' + r.left + 'px,' + r.top + 'px,0)';
-  ring.classList.add('show');
-  const compact = !el.classList.contains('card') && !el.classList.contains('server');
-  ring.classList.toggle('compact', compact);
+  if (!el) { FocusRing.cancel(); return; }
+  FocusRing.to(el, immediate === true);
 }
 
 let cardObserver = null;
