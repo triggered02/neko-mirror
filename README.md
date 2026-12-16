@@ -117,7 +117,7 @@ tizen install -n /absolute/path/NekoMirror.wgt -t <tv-model>
 ```
 
 The `.wgt` filename must not contain spaces. If a package with the same
-`NekoMirror001` package id is already present, install over it or remove it in
+`NekoMirror` package id is already present, install over it or remove it in
 Tizen Studio.
 
 ### 3. Point Neko Mirror at the relay
