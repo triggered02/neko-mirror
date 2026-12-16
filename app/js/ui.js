@@ -297,14 +297,25 @@ const FocusRing = {
     FocusRing.tx = r.left; FocusRing.ty = r.top;
     FocusRing.tw = r.width; FocusRing.th = r.height;
     const k = FocusRing.stiffness, c = FocusRing.damping;
-    FocusRing.vx += (k * (FocusRing.tx - FocusRing.x) - c * FocusRing.vx) * dt;
-    FocusRing.vy += (k * (FocusRing.ty - FocusRing.y) - c * FocusRing.vy) * dt;
-    FocusRing.vw += (k * (FocusRing.tw - FocusRing.w) - c * FocusRing.vw) * dt;
-    FocusRing.vh += (k * (FocusRing.th - FocusRing.h) - c * FocusRing.vh) * dt;
-    FocusRing.x += FocusRing.vx * dt;
-    FocusRing.y += FocusRing.vy * dt;
-    FocusRing.w += FocusRing.vw * dt;
-    FocusRing.h += FocusRing.vh * dt;
+    // Substep the spring integrator. A single large step is unstable at the
+    // TV's lower frame rates and can make the ring oscillate wildly.
+    let x = FocusRing.x, y = FocusRing.y, w = FocusRing.w, h = FocusRing.h;
+    let vx = FocusRing.vx, vy = FocusRing.vy, vw = FocusRing.vw, vh = FocusRing.vh;
+    let rem = dt;
+    while (rem > 0) {
+      const step = rem > 0.004 ? 0.004 : rem;
+      vx += (k * (FocusRing.tx - x) - c * vx) * step;
+      vy += (k * (FocusRing.ty - y) - c * vy) * step;
+      vw += (k * (FocusRing.tw - w) - c * vw) * step;
+      vh += (k * (FocusRing.th - h) - c * vh) * step;
+      x += vx * step;
+      y += vy * step;
+      w += vw * step;
+      h += vh * step;
+      rem -= step;
+    }
+    FocusRing.x = x; FocusRing.y = y; FocusRing.w = w; FocusRing.h = h;
+    FocusRing.vx = vx; FocusRing.vy = vy; FocusRing.vw = vw; FocusRing.vh = vh;
     FocusRing.apply();
     const settled = Math.abs(FocusRing.tx - FocusRing.x) < 0.2 &&
       Math.abs(FocusRing.ty - FocusRing.y) < 0.2 &&
