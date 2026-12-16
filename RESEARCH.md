@@ -12,8 +12,11 @@ upstream service rotates hosts or changes response shapes.
 - Runtime: React Native + Hermes, bundle version 96
 - APK SHA-256:
   `e99229ea8d49b217ef59b6e20c31cbe3de0d0e297c679a98445044ba20ad0dba`
-- The login/access-code flow uses `/newtv/otp.php`; the returned `usertoken` is
-  sent as `Usertoken` on later requests.
+- The login flow uses `/newtv/otp.php`; the returned `usertoken` is sent as
+  `Usertoken` on later requests. The provider's OTP image (`otp2.jpg`) currently
+  advertises the default code `111111`.
+- Neko Mirror's relay performs that login automatically and caches the token in
+  memory; the TV UI has no code-entry screen.
 
 ### Removed bootstrap
 
@@ -38,8 +41,8 @@ Headers used by the relay:
 User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0 /OS.GatuNewTV v1.0
 X-Requested-With: NetmirrorNewTV v1.0
 Ott: nf | pv | hs
-Usertoken: <optional token from otp.php>
-Otp: <access code only for otp.php>
+Usertoken: <token from otp.php, injected by the relay>
+Otp: <access code, used only by the relay's internal login>
 ```
 
 ### Endpoints
@@ -52,8 +55,8 @@ Otp: <access code only for otp.php>
 | `/newtv/search.php?s=` | Search | `searchResult:[{id,t}]` |
 | `/newtv/post.php?id=` | Title detail | movie: `episodes:[null]`; series: `season:[{s,id,selected}]` and current-season `episodes` |
 | `/newtv/episodes.php?id=` | Season episodes | pass a season id from `post.season` |
-| `/newtv/player.php?id=` | Playback link | returns `video_link`, `referer`, `status` (often `otp` without a token) |
-| `/newtv/otp.php` | Access code | send `Otp` header; returns `usertoken` |
+| `/newtv/player.php?id=` | Playback link | returns `video_link`, `referer`, `status` |
+| `/newtv/otp.php` | Login | send `Otp` header; returns `usertoken` (relay auto-login) |
 | `/newtv/watchlist.php` | Account list | not used by the Tizen UI (local My List) |
 | `/newtv/recentplay.php` | Account resume | not used by the Tizen UI (local SaveProgress) |
 
@@ -110,11 +113,10 @@ single LAN origin, and makes the responses CORS-safe.
 |---|---|
 | `/health` | JSON health/status |
 | `/log` | POST client logs to relay stdout |
-| `/nm/<api>` | Maps to `/newtv/<api>.php`; supports `main`, `post`, `search`, `episodes`, `player`, `ott`, `navbar`, `otp`, `watchlist`, `recentplay` |
-| `/nm/stream?id=&ott=&token=` | Calls `player.php`, fetches/parses the HLS master, returns relay `link`, audio tracks and subtitle tracks |
+| `/nm/<api>` | Maps to `/newtv/<api>.php`; supports `main`, `post`, `search`, `episodes`, `player`, `ott`, `navbar`, `watchlist`, `recentplay` |
+| `/nm/stream?id=&ott=` | Calls `player.php` (auto-login), fetches/parses the HLS master, returns relay `link`, audio tracks and subtitle tracks |
 | `/nm/hls?url=` | Fetches an HLS playlist or segment with the right headers; rewrites playlists; sniffs content type |
 | `/nm/subtitle?url=` | Follows a subtitle m3u8 to VTT and returns `text/vtt` |
-| `/nm/otp?otp=` | Calls `otp.php` and returns the token response |
 
 HLS/subtitle proxying is restricted by `ALLOWED_HOST_SUFFIXES` plus the
 `s<n>.nm-cdn<n>` and `s<n>.freecdn<n>` patterns. API responses and HLS metadata
@@ -131,10 +133,14 @@ are cached in memory (catalogue responses 600 s, player links 30 s).
   Search, series detail with 5 seasons / 8 episodes, and Settings.
 - HLS playback in the app loaded the master, selected English audio, parsed
   ~978 VTT cues, and reported 1080p.
-- **Authenticated episode playback was not verified with a valid OTP.** Testing
-  without an access code produced the provider's 10-minute “too many requests /
-  stop abuse” clip, which matches why the original app gates playback behind the
-  OTP screen. A valid code is required for a final end-to-end content test.
+- Without a `Usertoken`, the provider served a 10-minute “too many requests /
+  stop abuse” clip instead of the episode.
+- With the relay's automatic login (published default code `111111`), an HLS
+  test of Stranger Things S5E1 played real content for more than 16 seconds:
+  duration ~4288 s (71 min), 22 audio tracks, 1 subtitle track. The token works
+  across `nf`, `pv`, and `hs`.
+- The provider's current OTP image is served from
+  `https://tv.imgcdn.kim/otp2.jpg` and reads “111111 is OTP for Login”.
 
 ## Security
 

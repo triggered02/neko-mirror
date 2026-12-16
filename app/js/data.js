@@ -7,8 +7,7 @@ const LS = {
   progress: 'neko.progress',
   searches: 'neko.searches',
   home: 'neko.home',
-  ott: 'mirror.ott',
-  token: 'mirror.token'
+  ott: 'mirror.ott'
 };
 const OTT_NAMES = { nf: 'Netflix', pv: 'Prime Video', hs: 'Hotstar' };
 
@@ -19,8 +18,6 @@ function proxyBase() {
 function setProxy(p) { localStorage.setItem(LS.proxy, p.replace(/\/+$/, '')); }
 function ott() { return localStorage.getItem(LS.ott) || DEFAULT_OTT; }
 function setOtt(v) { localStorage.setItem(LS.ott, v); }
-function token() { return localStorage.getItem(LS.token) || ''; }
-function setToken(t) { if (t) localStorage.setItem(LS.token, t); else localStorage.removeItem(LS.token); }
 function ottName(v) { return OTT_NAMES[v || ott()] || (v || ott()).toUpperCase(); }
 
 function log(level, msg) {
@@ -59,7 +56,6 @@ function qs(params) {
 
 async function nm(path, params, ttl) {
   const opts = Object.assign({}, params || {});
-  if (path !== 'otp' && token() && opts.token === undefined) opts.token = token();
   const key = 'nm:' + path + '?' + qs(opts);
   const c = cacheGet(key, ttl || 0);
   if (c) return c;
@@ -210,16 +206,9 @@ const Data = {
 
   ottList: function(){ return nm('ott', {}, 3600000); },
 
-  submitOtp: function(code){
-    return nm('otp', {otp: code, ott: ott()}, 0).then(function(r){
-      if (r && r.usertoken) { setToken(r.usertoken); }
-      return r;
-    });
-  },
-
   stream: function(post, episode){
     const id = (post && post.type === 't' && episode && episode.id) ? episode.id : (post && post.id);
-    return nm('stream', {id: id, ott: ott(), token: token()}, 60000).then(function(r){
+    return nm('stream', {id: id, ott: ott()}, 60000).then(function(r){
       if (!r || !r.video_link) throw new Error('No stream link');
       const subs = (r.subtitles || []).map(function(s){
         return { file: s.file || s.url, label: s.label || s.lang || 'Subtitle', lang: s.lang || '', format: s.format || 'vtt' };

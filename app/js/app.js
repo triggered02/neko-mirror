@@ -110,7 +110,6 @@ function render() {
     else if (s === 'mylist') renderMyList();
     else if (s === 'detail') renderDetail(state.params.id);
     else if (s === 'settings') renderSettings();
-    else if (s === 'otp') renderOtp();
     else renderHome();
   } catch (e) {
     log('error', 'render ' + s + ': ' + e);
@@ -202,11 +201,9 @@ function heroHTML(item) {
 }
 
 async function renderHome() {
-  if (!token()) { go('otp', {}, false); return; }
   if (state.home) { renderHomeFrom(state.home); return; }
   setScreen('<div class="home-skeleton"><div class="skeleton hero-skeleton"></div><div class="skeleton rail-skeleton"></div><div class="skeleton rail-skeleton"></div></div>');
   const home = await Data.home();
-  if (home.status === 'otp') { setToken(''); state.home = null; go('otp', {}, false); return; }
   state.home = home;
   renderHomeFrom(home);
 }
@@ -468,12 +465,6 @@ async function playEpisode(post, ep) {
     if (!ep) { toast('No episode selected'); return; }
     toast('Starting stream…', 4000);
     const stream = await Data.stream(post, ep);
-    if (stream.status === 'otp') {
-      setToken('');
-      state.home = null;
-      go('otp', {}, false);
-      return;
-    }
     const prog = getProgress(post.id);
     const startTime = (prog && String(prog.episodeId) === String(ep.id)) ? prog.time : 0;
     const eps = post.type === 't' ? (state.currentEpisodes || []) : [];
@@ -536,19 +527,6 @@ async function watch(postId) {
   }
 }
 
-/* ---------------- OTP gate ---------------- */
-function renderOtp() {
-  const html = '<div class="otp-screen"><div class="otp-card">' +
-    '<div class="otp-brand"><span class="brand-mark">NEKO</span><span class="brand-sub">MIRROR</span></div>' +
-    '<h1>Enter access code</h1>' +
-    '<p class="otp-copy">NetMirror asks for a 6-digit code on this TV. Enter the code to unlock ' + esc(ottName()) + '.</p>' +
-    '<input id="otpInput" class="settings-input otp-input" data-focusable type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">' +
-    '<button class="btn primary otp-submit" data-focusable data-otp-submit="1">Unlock</button>' +
-    '<p class="otp-hint">The code is stored only on this TV. Provider and relay settings are available after unlocking.</p>' +
-    '</div></div>';
-  setScreen(html, function(){ const i = $('#otpInput'); if (i) i.focus(); });
-}
-
 /* ---------------- Settings ---------------- */
 function renderSettings() {
   updateProviderChip();
@@ -570,13 +548,11 @@ function renderSettings() {
     '<button class="btn primary" data-focusable data-proxy-save="1">Save</button><button class="btn ghost" data-focusable data-proxy-test="1">Test</button></div></div>' +
     '<div class="settings-row"><div class="settings-label">Provider<span class="hint">Catalogue to browse. Changing provider reloads Home.</span></div>' +
     '<div class="settings-actions">' + providers + '</div></div>' +
-    '<div class="settings-row"><div class="settings-label">Access code (optional)<span class="hint">Six-digit NetMirror code, if you have one. Stored only on this TV.</span></div>' +
-    '<div class="settings-actions"><input id="otpInput" class="settings-input" data-focusable type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" value=""><button class="btn primary" data-focusable data-otp-submit="1">Submit</button></div></div>' +
     '<div class="settings-row"><div class="settings-label">Quality<span class="hint">HTML5 picks the highest level up to this resolution.</span></div>' +
     '<div class="settings-actions">' + opt(['1080','720','480','auto'], quality, 'quality') + '</div></div>' +
     '<div class="settings-row"><div class="settings-label">Subtitle size<span class="hint">Applied to the next playback.</span></div>' +
     '<div class="settings-actions">' + opt(['28','36','44'], subsize, 'subsize') + '</div></div>' +
-    '<div class="settings-row"><div class="settings-label">Local data<span class="hint">My List, resume positions, recent searches, cached home and any access token.</span></div>' +
+    '<div class="settings-row"><div class="settings-label">Local data<span class="hint">My List, resume positions, recent searches and cached home.</span></div>' +
     '<div class="settings-actions"><button class="btn ghost" data-focusable data-clear="1">Clear data</button></div></div>' +
     '<div class="settings-row"><div class="settings-label">Status<span class="hint">Relay health is shown by the dot in the top bar.</span></div>' +
     '<div class="settings-value">' + (document.body.classList.contains('proxy-off') ? 'Mirror relay offline' : 'Mirror relay online') + '</div></div>' +
@@ -624,7 +600,7 @@ function stopRepeat(){ clearTimeout(repeatDelay); clearInterval(repeatTimer); re
 
 /* ---------------- Events ---------------- */
 document.addEventListener('click', function(e) {
-  const t = e.target.closest ? e.target.closest('[data-provider],[data-otp-submit],[data-detail-season],[data-subsize],[data-search-chip],[data-hero-dot],[data-quality],[data-engine],[data-more-eps],[data-resume],[data-card],[data-nav],[data-play],[data-list],[data-back],[data-cat],[data-ep],[data-server],[data-page],[data-search],[data-proxy-save],[data-proxy-test],[data-clear],[data-action],[data-paction]') : null;
+  const t = e.target.closest ? e.target.closest('[data-provider],[data-detail-season],[data-subsize],[data-search-chip],[data-hero-dot],[data-quality],[data-engine],[data-more-eps],[data-resume],[data-card],[data-nav],[data-play],[data-list],[data-back],[data-cat],[data-ep],[data-server],[data-page],[data-search],[data-proxy-save],[data-proxy-test],[data-clear],[data-action],[data-paction]') : null;
   if (!t) return;
   if (t.hasAttribute('data-detail-season')) { renderDetail(state.params.id, t.getAttribute('data-detail-season')); return; }
   if (t.hasAttribute('data-provider')) {
@@ -633,20 +609,6 @@ document.addEventListener('click', function(e) {
     updateProviderChip();
     toast('Provider: ' + ottName());
     renderSettings();
-    return;
-  }
-  if (t.hasAttribute('data-otp-submit')) {
-    const i = $('#otpInput'); const code = i ? i.value.trim() : '';
-    if (!code) { toast('Enter the 6-digit code'); return; }
-    Data.submitOtp(code).then(function(r){
-      if (r && r.usertoken) {
-        toast('Access code accepted');
-        state.home = null;
-        if (state.screen === 'otp') go('home', {}, false); else renderSettings();
-      } else {
-        toast((r && r.error_msg) || 'Code not accepted', 5000);
-      }
-    }).catch(function(e){ toast('Code failed: ' + e.message, 5000); });
     return;
   }
   if (t.hasAttribute('data-subsize')) { localStorage.setItem('neko.subsize', t.getAttribute('data-subsize')); toast('Subtitle size: ' + t.getAttribute('data-subsize') + ' px'); renderSettings(); return; }
@@ -692,7 +654,7 @@ document.addEventListener('click', function(e) {
     return;
   }
   if (t.hasAttribute('data-clear')) {
-    localStorage.removeItem(LS.list); localStorage.removeItem(LS.progress); localStorage.removeItem(LS.searches); localStorage.removeItem(LS.home); localStorage.removeItem(LS.home + ':nf'); localStorage.removeItem(LS.home + ':pv'); localStorage.removeItem(LS.home + ':hs'); setToken("");
+    localStorage.removeItem(LS.list); localStorage.removeItem(LS.progress); localStorage.removeItem(LS.searches); localStorage.removeItem(LS.home); localStorage.removeItem(LS.home + ':nf'); localStorage.removeItem(LS.home + ':pv'); localStorage.removeItem(LS.home + ':hs');
     state.home = null; state.currentPost = null; state.currentEpisodes = []; state.lastDetailId = null;
     _cache.clear();
     toast('Cleared local data'); renderSettings(); return;
@@ -728,8 +690,6 @@ document.addEventListener('keydown', function(e) {
       e.target.blur();
       if (e.target.id === 'proxyInput') {
         const save = $('[data-proxy-save]'); if (save) Nav.focus(save, true);
-      } else if (e.target.id === 'otpInput') {
-        const btn = $('[data-otp-submit]'); if (btn) Nav.focus(btn, true);
       } else {
         Nav.first();
       }
@@ -745,24 +705,9 @@ document.addEventListener('keydown', function(e) {
       const backBtn = $('[data-back]'); if (backBtn) Nav.focus(backBtn, true);
       return;
     }
-    if (e.target.id === 'otpInput' && k === 40) {
-      e.preventDefault(); e.target.blur();
-      const btn = $('[data-otp-submit]'); if (btn) Nav.focus(btn, true);
-      return;
-    }
-    if (e.target.id === 'otpInput' && k === 38) {
-      e.preventDefault(); e.target.blur();
-      const p = $('#providerChip'); if (p) Nav.focus(p, true);
-      return;
-    }
     if (e.target.id === 'proxyInput' && k === 13) {
       e.preventDefault(); e.target.blur();
       const save = $('[data-proxy-save]'); if (save) Nav.focus(save, true);
-      return;
-    }
-    if (e.target.id === 'otpInput' && k === 13) {
-      e.preventDefault(); e.target.blur();
-      const btn = $('[data-otp-submit]'); if (btn) btn.click();
       return;
     }
     return;
@@ -819,7 +764,7 @@ setInterval(tickClock, 10000); tickClock();
 /* Boot */
 (async function boot(){
   updateProviderChip();
-  if (!token()) go('otp', {}, false); else go('home', {}, false);
+  go('home', {}, false);
   try {
     const h = await Data.health();
     setProxyStatus(true);

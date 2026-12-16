@@ -436,12 +436,3 @@ body.avplay #videoWrap video{display:none}
 .detail-seasons{display:flex;flex-wrap:wrap;margin:4px 0 8px}
 .detail-seasons .chip{margin-right:10px}
 .ep-tile .ep-watched{font-size:16px;font-weight:800;color:var(--gold);margin-top:4px;letter-spacing:.5px}
-.otp-screen{display:flex;align-items:center;justify-content:center;min-height:76vh}
-.otp-card{width:680px;padding:40px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.5)}
-.otp-brand{margin-bottom:14px}
-.otp-brand .brand-mark{font-size:42px}
-.otp-card h1{font-size:34px;margin:0 0 10px}
-.otp-copy{font-size:19px;line-height:1.45;color:var(--text-2);margin:0 0 22px}
-.otp-input{width:380px;text-align:center;font-size:30px;letter-spacing:10px;height:72px}
-.otp-submit{display:flex;margin:18px auto 0;min-width:200px;height:64px}
-.otp-hint{font-size:16px;color:var(--text-2);margin:18px 0 0;line-height:1.4}

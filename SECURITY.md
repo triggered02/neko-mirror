@@ -40,10 +40,16 @@ Two **privacy-relevant but not malware** behaviours were removed in the port:
 2. **Analytics pixel.** API responses contain a `whos.amung.us` tracking image
    URL (`t`). The port ignores it. It is never rendered or fetched.
 
-The OTP screen is an **access/personalisation flow**, not malware. The code is
-sent to `/newtv/otp.php`; the returned `usertoken` is stored on the TV and sent
-as the `Usertoken` header. Neko Mirror keeps this flow, does not generate or
-bypass codes, and redacts `token` / `otp` query values from relay logs.
+The access-code screen is an **access/personalisation flow**, not malware. The
+original APK sends a 6-digit code to `/newtv/otp.php`, stores the returned
+`usertoken`, and sends it as the `Usertoken` header. The provider's own OTP
+image (`otp2.jpg`) currently advertises the default code **111111**.
+
+Neko Mirror removes the code-entry screen from the TV. Its relay logs in
+automatically with that published default code, keeps the `usertoken` in memory,
+and sends it as `Usertoken`. This is the provider's own login flow, not a
+bypass. The token is not written to the TV's `localStorage` and all query strings
+are redacted from relay logs.
 
 ## Android package details
 
@@ -90,7 +96,7 @@ User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 F
 X-Requested-With: NetmirrorNewTV v1.0
 Ott: nf | pv | hs
 Usertoken: <OTP token>
-Otp: <access code, only on otp.php>
+Otp: <access code, only on the relay's internal otp.php login>
 Referer: https://net89.cc (media requests)
 ```
 
@@ -103,14 +109,19 @@ Referer: https://net89.cc (media requests)
   port 8791.
 - Relay order:
   1. adds the required headers;
-  2. forwards `Ott`, `Usertoken`, and `Otp` without logging their values;
+  2. injects `Ott` and its automatically obtained `Usertoken` without logging values;
   3. allow-lists media hosts before proxying HLS/subtitle URLs;
   4. rewrites HLS playlists through itself and sniffs segment bytes so
      `.jpg`/`.js` MPEG-TS segments are served as `video/mp2t`;
   5. extracts subtitle VTT from HLS subtitle playlists.
-- Tokens and access codes are stored only in the TV app's `localStorage`
-  (`mirror.token`). They are not stored in this repository. Relay logs redact
-  `token`, `otp`, and `usertoken` query values.
+- The TV app does not store tokens or access codes. The relay obtains the
+  provider `usertoken` automatically and keeps it in memory, refreshed every
+  `NEKO_MIRROR_TOKEN_TTL` seconds (default 1800) or when the API answers
+  `status: "otp"`. Nothing is persisted to disk.
+- The default auto-login code is `NEKO_MIRROR_OTP` (default `111111`). If the
+  provider changes it, update the relay environment; no TV rebuild is needed.
+- Relay logs redact every query string, so tokens and access-code values are not
+  written to logs.
 - The relay cache is in-memory only and is lost on restart.
 
 ## Relay hardening notes
@@ -127,6 +138,8 @@ Referer: https://net89.cc (media requests)
   physically/network trusted.
 - The original dynamic bootstrap and third-party analytics pixel are the two
   behaviours a cautious user should care about; both are absent from this port.
+- The relay uses the provider's published default login code; this is still a
+  third-party access-control flow and may stop working if NetMirror changes it.
 
 ## Limits
 

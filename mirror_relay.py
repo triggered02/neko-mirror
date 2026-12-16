@@ -40,7 +40,6 @@ API_PATHS = {
     "player": "player.php",
     "ott": "ott.php",
     "navbar": "navbar.php",
-    "otp": "otp.php",
     "watchlist": "watchlist.php",
     "recentplay": "recentplay.php",
 }
@@ -48,6 +47,16 @@ API_PATHS = {
 _cache = {}
 _cache_lock = threading.Lock()
 _thread = threading.local()
+
+# NetMirror publishes a default login code (the OTP image served by the API
+# currently reads "111111 is OTP for Login"). The relay acquires the usertoken
+# automatically so the TV never needs an OTP screen. Override with
+# NEKO_MIRROR_OTP if the provider ever changes the code.
+AUTO_OTP_ENABLED = os.environ.get("NEKO_MIRROR_AUTO_OTP", "1").lower() not in ("0", "false", "no")
+AUTO_OTP_CODE = os.environ.get("NEKO_MIRROR_OTP", "111111").strip()
+AUTO_OTP_TTL = int(os.environ.get("NEKO_MIRROR_TOKEN_TTL", "1800"))
+_auto_tokens = {}
+_auto_token_lock = threading.Lock()
 
 
 def session():
@@ -76,6 +85,40 @@ def cache_set(key, body, ctype):
         _cache[key] = (time.time(), body, ctype)
 
 
+def fetch_auto_token(ott):
+    """Log in with the provider's published default OTP and return a usertoken."""
+    if not AUTO_OTP_ENABLED or not AUTO_OTP_CODE:
+        return ""
+    headers = {
+        "User-Agent": UA,
+        "X-Requested-With": XRW,
+        "Ott": ott or DEFAULT_OTT,
+        "Otp": AUTO_OTP_CODE,
+        "Accept": "application/json",
+    }
+    r = session().get(API_BASE + "/newtv/otp.php", headers=headers, timeout=25)
+    r.raise_for_status()
+    data = r.json()
+    if data.get("status") == "ok" and data.get("usertoken"):
+        return data["usertoken"]
+    return ""
+
+
+def get_auto_token(ott, force=False):
+    if not AUTO_OTP_ENABLED or not AUTO_OTP_CODE:
+        return ""
+    key = ott or DEFAULT_OTT
+    with _auto_token_lock:
+        now = time.time()
+        entry = _auto_tokens.get(key)
+        if entry and not force and (now - entry[1]) < AUTO_OTP_TTL:
+            return entry[0]
+        token = fetch_auto_token(key)
+        if token:
+            _auto_tokens[key] = (token, now)
+        return token
+
+
 def host_allowed(url):
     try:
         host = (urlparse(url).hostname or "").lower()
@@ -95,6 +138,9 @@ def host_allowed(url):
 
 
 def upstream_json(path, query, ott, token, otp=None, referer=None, ttl=60):
+    auto = path != "otp" and AUTO_OTP_ENABLED and not token
+    if auto:
+        token = get_auto_token(ott)
     key = ("api", path, tuple(sorted(query.items())), ott, token, otp)
     cached = cache_get(key, ttl)
     if cached:
@@ -105,25 +151,35 @@ def upstream_json(path, query, ott, token, otp=None, referer=None, ttl=60):
             continue
         params.append((k, v))
     url = API_BASE + "/newtv/" + path
-    headers = {
-        "User-Agent": UA,
-        "X-Requested-With": XRW,
-        "Ott": ott or DEFAULT_OTT,
-        "Accept": "application/json",
-    }
-    if token:
-        headers["Usertoken"] = token
-    if otp:
-        headers["Otp"] = otp
-    if referer:
-        headers["Referer"] = referer
     last = None
-    for attempt in range(3):
+    for attempt in range(4):
+        headers = {
+            "User-Agent": UA,
+            "X-Requested-With": XRW,
+            "Ott": ott or DEFAULT_OTT,
+            "Accept": "application/json",
+        }
+        if token:
+            headers["Usertoken"] = token
+        if otp:
+            headers["Otp"] = otp
+        if referer:
+            headers["Referer"] = referer
         try:
             r = session().get(url, params=params, headers=headers, timeout=25)
             r.raise_for_status()
             body = r.content
             ctype = r.headers.get("content-type", "application/json; charset=utf-8")
+            if auto and path != "otp":
+                try:
+                    payload = json.loads(body.decode("utf-8", "replace"))
+                    if payload.get("status") == "otp":
+                        token = get_auto_token(ott, force=True)
+                        if token:
+                            key = ("api", path, tuple(sorted(query.items())), ott, token, otp)
+                            continue
+                except Exception:
+                    pass
             if ttl:
                 cache_set(key, body, ctype)
             return body, ctype
@@ -180,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         msg = fmt % args
-        msg = re.sub(r"(?i)([?&](?:token|otp|usertoken)=)[^&\s]*", r"\1REDACTED", msg)
+        msg = re.sub(r"\?[^ \"]*", "?REDACTED", msg)
         sys.stdout.write("%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), self.client_address[0], msg))
         sys.stdout.flush()
 
@@ -213,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         qs = parse_qs(parsed.query)
         flat = {k: v[-1] for k, v in qs.items() if v}
         if parsed.path == "/health":
-            self._json(200, {"ok": True, "time": int(time.time()), "service": "neko-mirror"})
+            self._json(200, {"ok": True, "time": int(time.time()), "service": "neko-mirror", "auto_otp": AUTO_OTP_ENABLED})
             return
         if parsed.path == "/log":
             self._json(200, {"ok": True})
@@ -242,8 +298,6 @@ class Handler(BaseHTTPRequestHandler):
             ttl = 60
             if name in ("main", "post", "episodes", "ott", "navbar", "search"):
                 ttl = 600
-            if name == "otp":
-                ttl = 0
             body, ctype = upstream_json(path, flat, ott, token, otp, referer, ttl)
             self._send(200, body, ctype)
             return

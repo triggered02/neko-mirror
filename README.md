@@ -8,9 +8,9 @@ relay.
 
 ![Neko Mirror home](preview-home.png)
 ![Title detail](preview-detail.png)
+![Player with English audio and subtitles](preview-player.png)
 ![Search](preview-search.png)
 ![Settings](preview-settings.png)
-![Access-code screen](preview-otp.png)
 
 ## Features
 
@@ -19,7 +19,7 @@ relay.
 - Home, Browse, My List, Search, Title detail, Settings
 - Provider switcher: Netflix (`nf`), Prime Video (`pv`), Hotstar (`hs`)
 - Series seasons and episodes, in-player season drawer, more-like-this rail
-- NetMirror access-code screen (OTP), stored only on the TV
+- No OTP screen on the TV — the relay handles the provider login automatically
 - Player: HTML5 + hls.js, 480p / 720p / 1080p levels, timeline, seek overlay,
   SVG controls, buffering/error/still-watching states, up-next countdown
 - **Audio language menu** from the HLS master (`EXT-X-MEDIA TYPE=AUDIO`)
@@ -32,18 +32,19 @@ relay.
 The target device is a **Samsung UA43AU7700KLXL** (2021, Tizen 6.0,
 Chromium 76). The Tizen release artefacts are built for that generation.
 
-## Important: NetMirror access code (OTP)
+## Automatic provider login
 
-The original NetMirror app gates playback behind a short access code. This port
-keeps that flow: on first launch it asks for the 6-digit code, sends it to
-`/newtv/otp.php`, and stores the returned `usertoken` on the TV. The token is
-sent as the `Usertoken` header on later API requests. Without a valid code the
-API can answer with a warning clip instead of the episode.
+The NetMirror API expects a `Usertoken` on catalogue and playback requests. The
+provider publishes its current TV login code in the OTP image served by the API
+(`otp2.jpg`, currently **111111**). The relay logs in through
+`/newtv/otp.php` with that published default code, caches the returned
+`usertoken` in memory, and injects `Usertoken` into API requests. The TV app has
+no OTP screen and does not store a token or code.
 
-The code is **not** included in this repository and the relay does not generate
-or bypass it. Obtain a current code from the official NetMirror channel. Codes
-can expire; if playback starts showing an access message, enter a fresh code
-from **Access code** on the OTP screen or in Settings.
+This is the provider's own published login flow, not a bypass. If NetMirror
+changes the default code, set `NEKO_MIRROR_OTP` for the relay; no TV rebuild is
+needed. If the provider invalidates tokens, the relay refreshes them and retries
+an API call once when the response says `status: "otp"`.
 
 ## Architecture
 
@@ -54,7 +55,7 @@ Samsung TV (Tizen web app)
         v
 Neko Mirror relay (LAN, port 8791)
    - adds NetMirror headers
-   - forwards Ott / Usertoken / Otp
+   - logs in automatically and injects Usertoken
    - rewrites HLS playlists through itself
    - serves HLS segments as video/mp2t when needed
    - extracts subtitle VTT
@@ -96,6 +97,8 @@ Environment variables:
 | `NEKO_MIRROR_PORT` | `8791` | Listen port |
 | `NEKO_MIRROR_API` | `https://tv.imgcdn.kim` | API base, pinned (no dynamic bootstrap) |
 | `NEKO_MIRROR_OTT` | `nf` | Default provider |
+| `NEKO_MIRROR_OTP` | `111111` | Provider's published default login code (used only by the relay) |
+| `NEKO_MIRROR_AUTO_OTP` | `1` | Set to `0` to disable automatic login |
 
 A systemd unit is included as `neko-mirror-relay.service`; replace `__USER__`,
 `__DIR__`, then install and enable it. Open `8791/tcp` on the relay host if a
@@ -128,8 +131,8 @@ The app's default relay is a placeholder (`http://192.168.1.100:8791`). Open
 should turn green. The relay address must be reachable from the TV on the same
 LAN.
 
-Then choose a provider (Netflix / Prime Video / Hotstar) and enter an access
-code if the app asks for one.
+Then choose a provider (Netflix / Prime Video / Hotstar). Login is handled by
+the relay; there is no code to enter on the TV.
 
 ## Build from source
 
@@ -158,9 +161,9 @@ control bar. The Episodes, Subtitles, and Audio panels are remote-focusable.
 
 ## Limitations and notes
 
-- **OTP required:** playback depends on a valid NetMirror access code. The
-  catalogue can be browsed without a token, but the app keeps the access-code
-  screen as the entry point so the TV behaves like the original app.
+- **Auto-login depends on the provider's default code:** if NetMirror changes
+  it, set `NEKO_MIRROR_OTP` on the relay. The TV UI and the repository never
+  contain a code-entry screen.
 - **No AVPlay selector:** this port uses HTML5 + hls.js so audio tracks,
   subtitles and 1080p HLS behave consistently on Tizen 6. The player still
   contains the AVPlay fallback code inherited from Neko, but the Settings UI
