@@ -20,10 +20,11 @@ const Nav = {
   _titleTimer: null,
   _ringRaf: null,
   _scrollRaf: null,
+  _scrollTarget: null,
   lastIndex: {},
   railMeta: {},
 
-  invalidate: function(){ this._list = null; this._scope = null; if (window.FocusRing) FocusRing.cancel(); },
+  invalidate: function(){ this._list = null; this._scope = null; if (this._scrollRaf) { cancelAnimationFrame(this._scrollRaf); this._scrollRaf = null; } if (window.FocusRing) FocusRing.cancel(); },
 
   scope: function(){
     if (!$('#modal').classList.contains('hidden')) return $('#modal');
@@ -54,14 +55,40 @@ const Nav = {
   cardsOf: function(rail){ return rail ? $$('.rail-item', rail) : []; },
   indexOfCard: function(rail, el){ return this.cardsOf(rail).indexOf(el); },
 
+  focusTargetRect: function(el){
+    const r = el.getBoundingClientRect();
+    let x = r.left, y = r.top, w = r.width, h = r.height;
+    const rail = this.railOf(el);
+    if (rail && el.classList.contains('rail-item')) {
+      const track = rail.querySelector('.rail-track');
+      const target = parseFloat(rail.dataset.offset || '0') || 0;
+      const current = track ? -focusTrackX(track) : 0;
+      x -= (target - current);
+    }
+    if (this._scrollRaf) {
+      const screen = $('#screen');
+      const targetY = (this._scrollTarget != null) ? this._scrollTarget : screen.scrollTop;
+      y -= (targetY - screen.scrollTop);
+    }
+    return { left: x, top: y, width: w, height: h };
+  },
+
   selectCard: function(rail, index, noScroll){
     const cards = this.cardsOf(rail);
     if (!cards.length) return null;
     const i = Math.max(0, Math.min(cards.length - 1, index));
     const card = cards[i];
-    if (!noScroll) this.scrollRailTo(rail, i);
-    this.focus(card, true);
+    const prev = this.current;
+    let desiredCenter = null;
+    let onlyIfNeeded = false;
+    if (prev && this.railOf(prev)) {
+      const pr = prev.getBoundingClientRect();
+      desiredCenter = pr.left + pr.width / 2;
+      onlyIfNeeded = this.railOf(prev) === rail;
+    }
+    if (!noScroll) this.scrollRailTo(rail, i, desiredCenter, onlyIfNeeded);
     this.ensureVisible(card);
+    this.focus(card, true);
     return card;
   },
 
@@ -78,11 +105,12 @@ const Nav = {
     const screen = $('#screen');
     const start = screen.scrollTop;
     const delta = target - start;
+    this._scrollTarget = target;
+    if (this._scrollRaf) { cancelAnimationFrame(this._scrollRaf); this._scrollRaf = null; }
     if (Math.abs(delta) < 2) { positionFocusRing(); return; }
     const self = this;
     const t0 = Date.now();
     const dur = ms || 180;
-    if (this._scrollRaf) cancelAnimationFrame(this._scrollRaf);
     function step(){
       const p = Math.min(1, (Date.now() - t0) / dur);
       const e = 1 - Math.pow(1 - p, 3);
@@ -94,16 +122,34 @@ const Nav = {
     step();
   },
 
-  scrollRailTo: function(rail, index){
+  scrollRailTo: function(rail, index, desiredCenter, onlyIfNeeded){
     const scroll = rail.querySelector('.rail-scroll');
     if (!scroll) return;
-    const viewport = scroll.offsetWidth;
-    const item = this.cardsOf(rail)[index];
-    const left = item ? item.offsetLeft : 0;
-    let x = left - Math.round(viewport * 0.35);
-    x = Math.max(0, Math.min(x, Math.max(0, (scroll.scrollWidth || 0) - viewport + CARD_GAP)));
-    rail.dataset.offset = String(x);
     const track = rail.querySelector('.rail-track');
+    const item = this.cardsOf(rail)[index];
+    if (!item) return;
+    const current = track ? -focusTrackX(track) : 0;
+    const pendingTarget = parseFloat(rail.dataset.offset || '0') || 0;
+    const pending = Math.abs(pendingTarget - current) > 0.5;
+    const sr = scroll.getBoundingClientRect();
+    const ir = item.getBoundingClientRect();
+    const pad = 20;
+    if (onlyIfNeeded && !pending && ir.left >= sr.left + pad && ir.right <= sr.right - pad) return;
+    const viewport = scroll.offsetWidth;
+    const scrollMax = Math.max(0, (scroll.scrollWidth || 0) - viewport + CARD_GAP);
+    const baseLeft = sr.left + 20 + item.offsetLeft;
+    const minVisibleX = Math.max(0, baseLeft + item.offsetWidth - (sr.right - 20));
+    const maxVisibleX = Math.min(scrollMax, baseLeft - (sr.left + 20));
+    let x;
+    if (desiredCenter != null) {
+      const baseCenter = baseLeft + item.offsetWidth / 2;
+      x = baseCenter - desiredCenter;
+    } else {
+      x = item.offsetLeft - Math.round(viewport * 0.35);
+    }
+    x = Math.max(0, Math.min(x, scrollMax));
+    if (minVisibleX <= maxVisibleX) x = Math.max(minVisibleX, Math.min(x, maxVisibleX));
+    rail.dataset.offset = String(x);
     if (track) track.style.transform = 'translate3d(' + (-x) + 'px,0,0)';
   },
 
@@ -120,6 +166,7 @@ const Nav = {
 
   focus: function(el, noScroll){
     if (!el) return;
+    const prev = this.current;
     if (this.current && this.current !== el) this.current.classList.remove('focused');
     this.current = el;
     el.classList.add('focused');
@@ -132,7 +179,14 @@ const Nav = {
     if (rail) {
       const i = this.indexOfCard(rail, el);
       if (i >= 0) this.lastIndex[this.railId(rail)] = i;
-      if (!noScroll) this.scrollRailTo(rail, i);
+      if (!noScroll) {
+        let desiredCenter = null;
+        if (prev && this.railOf(prev)) {
+          const pr = prev.getBoundingClientRect();
+          desiredCenter = pr.left + pr.width / 2;
+        }
+        this.scrollRailTo(rail, i, desiredCenter, true);
+      }
       this.updateRailLabel(rail, el);
     }
 
@@ -225,6 +279,20 @@ const Nav = {
   }
 };
 
+function focusTrackX(track){
+  const t = getComputedStyle(track).transform;
+  if (!t || t === 'none') return 0;
+  if (t.indexOf('matrix3d(') === 0) {
+    const p = t.slice(9, -1).split(',');
+    return parseFloat(p[12]) || 0;
+  }
+  if (t.indexOf('matrix(') === 0) {
+    const p = t.slice(7, -1).split(',');
+    return parseFloat(p[4]) || 0;
+  }
+  return 0;
+}
+
 const FocusRing = {
   raf: 0,
   last: 0,
@@ -251,7 +319,7 @@ const FocusRing = {
 
   snap: function(el){
     const ring = $('#focusRing');
-    const r = el.getBoundingClientRect();
+    const r = Nav.focusTargetRect(el);
     if (!ring || r.width <= 0 || r.height <= 0) return;
     this.x = this.tx = r.left;
     this.y = this.ty = r.top;
@@ -266,7 +334,7 @@ const FocusRing = {
   to: function(el, immediate){
     const ring = $('#focusRing');
     if (!ring || !el) return;
-    const r = el.getBoundingClientRect();
+    const r = Nav.focusTargetRect(el);
     if (r.width <= 0 || r.height <= 0) return;
     const wasShown = ring.classList.contains('show');
     ring.classList.add('show');
@@ -287,7 +355,7 @@ const FocusRing = {
     const ring = $('#focusRing');
     const el = Nav.current;
     if (!ring || !el) { FocusRing.cancel(); return; }
-    const r = el.getBoundingClientRect();
+    const r = Nav.focusTargetRect(el);
     if (r.width <= 0 || r.height <= 0) { FocusRing.cancel(); return; }
     if (!FocusRing.last) FocusRing.last = now;
     let dt = (now - FocusRing.last) / 1000;
