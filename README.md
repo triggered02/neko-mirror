@@ -2,7 +2,7 @@
 
 An unofficial Tizen TV port of the **NetMirror** Android TV app, built for
 Samsung TVs that still run Tizen 6.0 / Chromium 76. It reuses the 10-foot UI
-and player work from the [Neko Tizen](https://github.com/triggered02/neko-tizen)
+and player work from the [Neko Tizen](https://github.com/triggered02/anilab-tizen)
 project, but talks to NetMirror's API and HLS providers through its own LAN
 relay.
 
