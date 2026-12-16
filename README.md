@@ -12,6 +12,11 @@ relay.
 ![Search](preview-search.png)
 ![Settings](preview-settings.png)
 
+## Downloads
+
+- [NekoMirror.wgt](https://github.com/triggered02/neko-mirror/releases/latest) — signed Tizen package (placeholder relay; set yours in Settings)
+- [neko-mirror-relay](https://github.com/triggered02/neko-mirror/releases/latest) — prebuilt Linux x86_64 relay
+
 ## Features
 
 - 10-foot hero with rotating featured titles and a sharp poster
