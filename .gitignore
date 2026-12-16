@@ -1,0 +1,21 @@
+# build artifacts
+*.wgt
+*.tpk
+*.zip
+*.apk
+*.xapk
+dist/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+*.log
+# signing material
+*.p12
+*.pwd
+*.cer
+*.jks
+# generated Tizen signatures
+app/author-signature.xml
+app/signature1.xml
+app/.manifest.tmp

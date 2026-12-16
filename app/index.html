@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Neko Mirror</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <div id="bg"></div>
+  <header id="topbar">
+    <div class="brand" data-action="home" aria-label="Neko Mirror home">
+      <span class="brand-mark">NEKO</span><span class="brand-sub">MIRROR</span>
+    </div>
+    <nav id="nav">
+      <button data-focusable data-nav="home">Home</button>
+      <button data-focusable data-nav="genres">Browse</button>
+      <button data-focusable data-nav="mylist">My List</button>
+      <button data-focusable data-nav="search">Search</button>
+    </nav>
+    <div class="top-right">
+      <span id="proxyDot" class="status-dot unknown" aria-hidden="true"></span>
+      <span id="proxyStatus" class="status-chip" data-focusable data-action="settings">Relay offline</span>
+      <span id="providerChip" class="provider-chip">Netflix</span>
+      <span id="clock" aria-label="Clock"></span>
+      <button class="icon-btn" data-focusable data-action="settings" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <main id="screen"></main>
+
+  <div id="focusRing" aria-hidden="true"></div>
+  <div id="toast" class="toast" aria-live="polite"></div>
+  <div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
+  <div id="player" class="player hidden">
+    <div id="videoWrap"></div>
+    <div id="pDim" class="p-dim"></div>
+    <div id="subtitle" class="subtitle"></div>
+    <div id="pFeedback" class="p-feedback"></div>
+
+    <div id="playerUI" class="player-ui">
+      <div class="player-top">
+        <div class="p-top-copy">
+          <div id="pTitle" class="p-title"></div>
+          <div id="pSub" class="p-sub"></div>
+        </div>
+        <div class="p-top-meta">
+          <span id="pQuality" class="p-chip quality" data-focusable data-paction="quality">1080p</span>
+          <span id="pAudio" class="p-chip">SUB</span>
+        </div>
+      </div>
+      <div class="player-bottom">
+        <div id="pTimeline" class="p-timeline" data-paction="timeline">
+          <div class="p-track"><div id="pBuffer"></div><div id="pFill"></div><div id="pKnob"></div><div id="pResume" class="p-resume"></div></div>
+        </div>
+        <div class="p-time-row"><span id="pCur">0:00</span><span id="pRemain">−0:00</span></div>
+        <div class="p-controls">
+          <div class="p-left">
+            <button id="pBackBtn" class="p-control ghost" data-paction="back"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M18 6 9 15l9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back</span></button>
+            <button id="pRewBtn" class="p-control" data-paction="rew"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 7a8 8 0 1 1-7.5 5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 3v8l6-4z" fill="currentColor"/><text x="15" y="20" text-anchor="middle" font-size="7" fill="currentColor" font-family="sans-serif">10</text></svg><span>10s</span></button>
+            <button id="pToggleBtn" class="p-control primary" data-paction="toggle"><svg id="pToggleIcon" viewBox="0 0 30 30" aria-hidden="true"><path d="M11 7l13 8-13 8z" fill="currentColor"/></svg></button>
+            <button id="pFfBtn" class="p-control" data-paction="ff"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 7a8 8 0 1 0 7.5 5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 3v8l-6-4z" fill="currentColor"/><text x="15" y="20" text-anchor="middle" font-size="7" fill="currentColor" font-family="sans-serif">10</text></svg><span>10s</span></button>
+            <button id="pSkipBtn" class="p-control wide hidden" data-paction="skip-intro"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M6 7l10 8-10 8z" fill="currentColor"/><path d="M19 7v16M23 7v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Skip Intro</span></button>
+          </div>
+          <div class="p-right">
+            <button id="pEpisodesBtn" class="p-control wide" data-paction="episodes"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 8h20M5 15h20M5 22h20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Episodes</span></button>
+            <button id="pSubBtn" class="p-control wide" data-paction="sub"><svg viewBox="0 0 30 30" aria-hidden="true"><rect x="4" y="7" width="22" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 16h6M17 16h5M8 20h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Subtitles</span></button>
+            <button id="pAudioBtn" class="p-control wide" data-paction="audio"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 12h5l7-5v16l-7-5H5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M21 11a6 6 0 0 1 0 8M24 8a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Audio</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pLoading" class="p-loading">
+      <div class="p-skeleton"><span></span><span></span><span></span></div>
+      <div class="spinner"></div>
+      <div id="pLoadingText">Starting stream…</div>
+      <div id="pLoadingActions" class="p-loading-actions hidden"><button class="btn ghost" data-paction="cancel">Cancel</button><button class="btn primary" data-paction="switch-server">Switch server</button></div>
+    </div>
+
+    <div id="upNext" class="up-next hidden">
+      <img id="unPoster" class="un-poster" width="104" height="156" alt="">
+      <div class="un-copy">
+        <div class="un-kicker">Up next</div>
+        <div id="unTitle" class="un-title"></div>
+        <div id="unCount" class="un-count">Playing in 10 seconds</div>
+        <div class="un-actions"><button class="btn primary" data-paction="next">Play now</button><button class="btn ghost" data-paction="cancel-next">Cancel</button></div>
+      </div>
+      <div id="unRing" class="un-ring"><span id="unSeconds">10</span></div>
+    </div>
+
+    <aside id="epDrawer" class="ep-drawer hidden">
+      <div class="ep-drawer-head"><h2 id="epDrawerTitle">Episodes</h2><div id="epDrawerSub" class="ep-drawer-sub"></div></div>
+      <div id="epSeasons" class="ep-seasons"></div>
+      <div id="epRows" class="ep-rows"></div>
+    </aside>
+
+    <div id="pModal" class="p-modal hidden"><div id="pModalCard" class="p-modal-card"></div></div>
+  </div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/hls.min.js"></script>
+<script src="js/player.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
